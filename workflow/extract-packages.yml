@@ -1,0 +1,57 @@
+# 召喚ダンジョン — 公開用パッケージの自動展開ワークフロー
+#
+# 置き場所: リポジトリの .github/workflows/extract-packages.yml
+# （手順書の通りに、GitHub の「Create new file」画面でこの内容を
+#   そのまま貼り付けて作ってください）
+#
+# 働き: ルートに *.zip が追加・更新されるたびに（push）、
+#   1. zip を全部ルートへ展開する（中身は最初から正しいフォルダ構成）
+#   2. 展開し終えた zip は消す
+#   3. 展開結果を自動でコミットする
+# zip を1つずつアップロードしても、その都度この処理が走ります。
+# このワークフロー自身のコミット（github-actions[bot]）では
+# 再実行されません（zip が無ければ何もしません）。
+
+name: Extract packages
+
+on:
+  push:
+    paths:
+      - "*.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract zip packages
+        run: |
+          shopt -s nullglob
+          zips=( *.zip )
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No zip files to extract."
+            exit 0
+          fi
+          for z in "${zips[@]}"; do
+            echo "Extracting $z"
+            unzip -o "$z" -d .
+            rm -f "$z"
+          done
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git commit -m "Extract uploaded packages"
+            git push
+          fi

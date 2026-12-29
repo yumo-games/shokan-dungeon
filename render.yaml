@@ -1,0 +1,45 @@
+# 召喚ダンジョン — Render Blueprint（無料プラン）
+#
+# 使い方:
+#   このファイルは、公開用リポジトリの「ルート（一番上のフォルダ）」に
+#   render.yaml という名前で置かれます（公開用パッケージの zip を
+#   GitHub に上げると、自動展開でこの位置に入ります）。
+#   Render のダッシュボードで「New → Blueprint」を選び、そのリポジトリを
+#   指定すると、このファイルの内容どおりに Web サービスが作られます。
+#   手動で Web サービスを作る場合も、ビルド／起動コマンドと環境変数は
+#   このファイルと同じ内容にしてください（手順書参照）。
+#
+# 注意:
+#   - plan: free は無料枠です。15分アクセスが無いと眠り（スピンダウン）、
+#     次に開くとき起きるまで約1分かかります。遊んでいる最中に眠ることは
+#     ありません。
+#   - データベースは Render のものは使いません（Render の無料 Postgres は
+#     作成から30日で使えなくなります）。保存先は Neon の無料 Postgres で、
+#     接続文字列は環境変数 DATABASE_URL で渡します（下の envVars 参照）。
+#     DATABASE_URL の実値は Render の画面でだけ入力し、このファイルや
+#     リポジトリには絶対に書かないでください。
+#   - テーブルはサーバーの起動時に自動で作られます。初期化コマンドを
+#     手で打つ必要はありません（Render 無料プランに Shell は無いため、
+#     その前提で作ってあります）。
+#   - PORT は Render が自動で割り当てるので、ここでは宣言しません。
+
+services:
+  - type: web
+    name: shokan-dungeon
+    runtime: node
+    plan: free
+    # 日本から一番近いリージョン。無料枠でも選べます。
+    region: singapore
+    # 公開用サーバーの置き場所（server-neon フォルダ）。
+    rootDir: server-neon
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      # Neon の接続文字列（必須）。sync: false = 値はリポジトリに残らず、
+      # Render の画面で管理者が貼り付ける形になります。
+      - key: DATABASE_URL
+        sync: false
+      - key: NODE_ENV
+        value: production
