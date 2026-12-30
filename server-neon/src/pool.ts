@@ -964,6 +964,13 @@ export const POOL: { id: string; rarity: "N" | "R" | "SR" | "SSR" | "UR" }[] = [
 ];
 
 export const SUMMON_COST = 5;
+export const HIGH_SUMMON_COST = 15;
+
+// カードの能力（クライアントの CardEffect と同じ形。本来の能力の付け替え・追加分を保存する）
+export const cardEffectSchema = z.object({
+  kind: z.string().min(1).max(40),
+  amount: z.number().int().min(0).max(999).optional(),
+});
 
 export const ownedCardSchema = z.object({
   uid: z.string().min(1).max(64),
@@ -972,6 +979,8 @@ export const ownedCardSchema = z.object({
   hpNow: z.number().int().min(0).max(999).nullable(),
   down: z.boolean(),
   uses: z.number().int().min(0).max(1000000).default(0), // 戦闘に出した回数（永続）
+  abilityOverride: cardEffectSchema.optional(), // 呪文書庫で付け替えられた能力（永続）
+  bonusEffect: cardEffectSchema.optional(), // 戦乙女の間・能力の間で追加で得た能力（永続）
 });
 
 export const gameStateSchema = z.object({
@@ -987,6 +996,7 @@ export const gameStateSchema = z.object({
     .record(z.string(), z.array(z.string().min(1).max(64)).max(200))
     .default({}), // リーダーごとの持ち込み編成
   lastLeaderId: z.string().min(1).max(64).default("bushi"),
+  lastFreeSummonDay: z.string().max(10).default(""), // 最後に1日1回の無料召喚を使った日（JST・YYYY-MM-DD）
   run: z.unknown().nullable(),
 });
 
@@ -995,6 +1005,14 @@ export type GameStateParsed = z.infer<typeof gameStateSchema>;
 export function rollCardId(): string {
   const r = Math.random();
   const rarity = r < 0.45 ? "N" : r < 0.78 ? "R" : r < 0.97 ? "SR" : "SSR";
+  const pool = POOL.filter((c) => c.rarity === rarity);
+  const chosen = pool[Math.floor(Math.random() * pool.length)] ?? POOL[0]!;
+  return chosen.id;
+}
+
+// 大召喚陣用：高レアリティ（SR/SSR）だけから引く
+export function rollHighCardId(): string {
+  const rarity = Math.random() < 0.8 ? "SR" : "SSR";
   const pool = POOL.filter((c) => c.rarity === rarity);
   const chosen = pool[Math.floor(Math.random() * pool.length)] ?? POOL[0]!;
   return chosen.id;

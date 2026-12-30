@@ -1,6 +1,6 @@
 // 召喚ダンジョン — 公開用サーバーのアクション実装。
-// 本体（Muse 環境の server/src/actions.ts）の5アクション
-// （getState / saveState / summon / summon10 / grantSummons）を、
+// 本体（Muse 環境の server/src/actions.ts）の7アクション
+// （getState / saveState / summon / summon10 / summonHigh / freeSummon / grantSummons）を、
 // 保存先を Neon (Postgres) に替えてそのまま移植したもの。
 // ゲームの仕様・検証・召喚の抽選は本体と同一。
 //
@@ -13,9 +13,11 @@
 import type { Request } from "express";
 import { pool } from "./db.js";
 import {
+  HIGH_SUMMON_COST,
   SUMMON_COST,
   gameStateSchema,
   rollCardId,
+  rollHighCardId,
   type GameStateParsed,
 } from "./pool.js";
 
@@ -112,6 +114,46 @@ export const handlers: Record<string, (playerKey: string, args: any) => Promise<
     const next: GameStateParsed = {
       ...state,
       stones: state.stones - SUMMON_COST,
+      collection: [
+        ...state.collection,
+        { uid: newUid(0), cardId, atkPlus: 0, hpNow: null, down: false, uses: 0 },
+      ],
+    };
+    await storeState(playerKey, next);
+    return { ok: true, cardId, state: next, error: null };
+  },
+
+  async summonHigh(playerKey) {
+    const state = await loadState(playerKey);
+    if (!state) return { ok: false, cardId: null, state: null, error: "保存データがありません" };
+    if (state.stones < HIGH_SUMMON_COST) {
+      return { ok: false, cardId: null, state, error: "召喚石が足りません" };
+    }
+    const cardId = rollHighCardId();
+    const next: GameStateParsed = {
+      ...state,
+      stones: state.stones - HIGH_SUMMON_COST,
+      collection: [
+        ...state.collection,
+        { uid: newUid(0), cardId, atkPlus: 0, hpNow: null, down: false, uses: 0 },
+      ],
+    };
+    await storeState(playerKey, next);
+    return { ok: true, cardId, state: next, error: null };
+  },
+
+  async freeSummon(playerKey) {
+    const state = await loadState(playerKey);
+    if (!state) return { ok: false, cardId: null, state: null, error: "保存データがありません" };
+    // 「1日」は日本時間の日付で区切る
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());
+    if (state.lastFreeSummonDay === today) {
+      return { ok: false, cardId: null, state, error: "今日の無料召喚はもう使いました。明日また引けます" };
+    }
+    const cardId = rollCardId();
+    const next: GameStateParsed = {
+      ...state,
+      lastFreeSummonDay: today,
       collection: [
         ...state.collection,
         { uid: newUid(0), cardId, atkPlus: 0, hpNow: null, down: false, uses: 0 },
